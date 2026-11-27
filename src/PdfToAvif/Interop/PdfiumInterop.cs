@@ -6,17 +6,82 @@ public static class PdfiumInterop
 {
     private const string DllName = "pdfium.dll";
 
-    // D-2: Inicialización garantizada antes de cualquier P/Invoke.
-    static PdfiumInterop()
+    private const string LoadFailureMessage =
+        "No se pudo cargar la librería nativa 'pdfium.dll'. Asegúrese de que las dependencias existen en el directorio de la aplicación.";
+
+    private static readonly object SyncRoot = new();
+    private static bool _initialized;
+
+    /// <summary>
+    /// Inicializa pdfium de forma explícita, idempotente y thread-safe.
+    /// No usa constructor estático: un fallo de carga no rompe el tipo ni produce
+    /// TypeInitializationException; el error se traduce a un mensaje amigable y se
+    /// puede reintentar sin reiniciar la aplicación.
+    /// </summary>
+    public static void Initialize()
     {
-        FPDF_InitLibrary();
+        lock (SyncRoot)
+        {
+            if (_initialized) return;
+
+            try
+            {
+                FPDF_InitLibrary();
+            }
+            catch (Exception ex) when (IsNativeLoadFailure(ex))
+            {
+                throw new InvalidOperationException(LoadFailureMessage, Unwrap(ex));
+            }
+
+            _initialized = true;
+        }
     }
 
+    /// <summary>
+    /// Libera pdfium si fue inicializado. No-op si Initialize() nunca se ejecutó.
+    /// Nunca propaga excepciones (limpieza best-effort durante el cierre).
+    /// </summary>
+    public static void Shutdown()
+    {
+        lock (SyncRoot)
+        {
+            if (!_initialized) return;
+
+            try
+            {
+                FPDF_DestroyLibrary();
+            }
+            catch
+            {
+                // best-effort: no interrumpir el cierre por un error de liberación.
+            }
+            finally
+            {
+                _initialized = false;
+            }
+        }
+    }
+
+    private static bool IsNativeLoadFailure(Exception ex)
+    {
+        var real = Unwrap(ex);
+        return real is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException;
+    }
+
+    private static Exception Unwrap(Exception ex)
+    {
+        // TypeInitializationException envuelve la causa real en InnerException.
+        while (ex is TypeInitializationException tie && tie.InnerException != null)
+            ex = tie.InnerException;
+        return ex;
+    }
+
+    // Los P/Invoke de ciclo de vida son privados: solo Initialize()/Shutdown() los gestionan.
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern void FPDF_InitLibrary();
+    private static extern void FPDF_InitLibrary();
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern void FPDF_DestroyLibrary();
+    private static extern void FPDF_DestroyLibrary();
 
     // D-1: Marshaling UTF-8 para soportar rutas con caracteres no-ASCII.
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, EntryPoint = "FPDF_LoadDocument")]

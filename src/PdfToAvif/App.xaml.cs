@@ -27,9 +27,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // Libera el estado global de pdfium inicializado por el constructor estático
-        // de PdfiumInterop (FPDF_InitLibrary).
-        PdfiumInterop.FPDF_DestroyLibrary();
+        // No-op si pdfium nunca se inicializó; nunca propaga excepciones.
+        PdfiumInterop.Shutdown();
         base.OnExit(e);
     }
 }

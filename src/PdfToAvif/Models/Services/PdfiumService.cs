@@ -11,6 +11,9 @@ public class PdfiumService : IPdfiumService
 
     public bool OpenDocument(string filePath)
     {
+        // Idempotente; lanza InvalidOperationException con mensaje amigable si pdfium.dll falta.
+        PdfiumInterop.Initialize();
+
         // Cierra un documento abierto previamente para evitar fugas de handles.
         if (_documentHandle != IntPtr.Zero)
         {
@@ -18,7 +21,6 @@ public class PdfiumService : IPdfiumService
             _documentHandle = IntPtr.Zero;
         }
 
-        // FPDF_InitLibrary() ya es invocada por el constructor estático de PdfiumInterop.
         _documentHandle = PdfiumInterop.FPDF_LoadDocument(filePath, null);
         return _documentHandle != IntPtr.Zero;
     }
