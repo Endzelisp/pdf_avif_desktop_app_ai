@@ -1,0 +1,122 @@
+# =========================================================================
+# PdfToAvif - .gitignore
+# .NET 8 / WPF desktop application (Pdfium + libavif via P/Invoke),
+# plus an xUnit test project. Windows x64 only.
+# =========================================================================
+
+# -------------------------------------------------------------------------
+# Build output
+# -------------------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+artifacts/
+publish/
+PublishOutput/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# -------------------------------------------------------------------------
+# Visual Studio / IDE
+# -------------------------------------------------------------------------
+.vs/
+*.user
+*.suo
+*.userosscache
+*.userprefs
+*.sln.docstates
+*.docstates
+.vscode/
+.idea/
+.history/
+_ReSharper*/
+*.DotSettings.user
+*.NCrunch*
+
+# -------------------------------------------------------------------------
+# MSBuild / .NET SDK
+# -------------------------------------------------------------------------
+*.binlog
+msbuild.log
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+.dotnet/
+
+# -------------------------------------------------------------------------
+# NuGet packages
+# -------------------------------------------------------------------------
+packages/
+*.nupkg
+*.snupkg
+
+# -------------------------------------------------------------------------
+# Compiled binaries
+# -------------------------------------------------------------------------
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.cache
+*.obj
+*.lib
+*.exp
+
+# -------------------------------------------------------------------------
+# Native libraries (pdfium.dll, libavif.dll, aom.dll, libyuv.dll,
+# jpeg62.dll, turbojpeg.dll)
+#
+# These are downloaded manually from bblanchon/pdfium-binaries and vcpkg
+# (see README.md, section 3). They are NOT distributed with the repository,
+# so everything inside NativeLibs/ is ignored except its documentation.
+# -------------------------------------------------------------------------
+src/PdfToAvif/NativeLibs/*
+!src/PdfToAvif/NativeLibs/*.md
+
+# -------------------------------------------------------------------------
+# Test results and code coverage
+# -------------------------------------------------------------------------
+TestResults/
+[Cc]ode[Cc]overage/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.xml
+coverage*.json
+coverage*.info
+
+# -------------------------------------------------------------------------
+# Logs, crash dumps and temporary files
+# -------------------------------------------------------------------------
+*.log
+*.tmp
+*.temp
+*.dmp
+*.bak
+*.orig
+*.rej
+
+# -------------------------------------------------------------------------
+# Secrets and certificates
+# -------------------------------------------------------------------------
+*.pfx
+*.p12
+*.key
+*.snk
+secrets.json
+appsettings.Local.json
+appsettings.*.Local.json
+.env
+.env.*
+!.env.example
+
+# -------------------------------------------------------------------------
+# Windows and macOS noise
+# -------------------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
