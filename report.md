@@ -1,79 +1,47 @@
-Rules version: 3
+Rules version: 4
 
 # Report
-
 ## Task
-PACKAGE 1: SAFETY-NET TESTS — add ConversionOrchestrator tests (Part A) and PageRangeParser edge-case tests (Part B).
-
-## Baseline before changes
-`dotnet build` FAILED before I changed anything, so I stopped here as the task requires.
-
-- `dotnet build PdfToAvif.sln -v minimal` -> `Build FAILED.` with `0 Warning(s)`, `0 Error(s)`, exit code 1. (Yes: it says "FAILED" while reporting 0 errors; that is the raw output.)
-- `dotnet test PdfToAvif.sln` -> did not finish. It produced no output and no pass/fail summary; I killed it after ~11 minutes.
+PACKAGE 1: SAFETY-NET TESTS — add conversion orchestrator tests (Part A) and
+parser edge-case tests (Part B). Describe current behavior only; do not touch src/.
 
 ## What I changed
-- No files under `src/` were modified.
-- No test files were created (I did not get past the failing baseline).
-- `report.md` created (this file).
-- A temporary diagnostic log `build_baseline.log` was created and then deleted.
+- Created `tests/PdfToAvif.Tests/ConversionOrchestratorTests.cs` (13 test methods covering the 12 orchestrator cases; case 4 has two tests).
+- Created `tests/PdfToAvif.Tests/TestFakes.cs` (FakePdfiumService, FakeAvifEncoderService, FakeProgress).
+- Edited `tests/PdfToAvif.Tests/PageRangeParserTests.cs` (appended 9 new tests; the 8 existing tests are untouched).
+- Created `report.md`.
 
-## Commands I ran
+## Static self-check
+I read every source file the tests depend on and verified signatures/usings by hand:
 
-1. `dotnet build PdfToAvif.sln -v minimal`
-   Final summary lines:
-   ```
-   Build FAILED.
-       0 Warning(s)
-       0 Error(s)
+- `IPdfiumService` (`PdfToAvif.Models.Services`): `bool OpenDocument(string filePath)`, `RenderedPage? RenderPage(int pageIndex, int dpi)`, and it extends `IDisposable`. The orchestrator calls `Dispose()` in `finally`, so the fakes count `Dispose()` calls.
+- `IAvifEncoderService` (`PdfToAvif.Models.Services`): `byte[]? Encode(RenderedPage page, AvifQuality quality)`.
+- `IFileNamingService`: `string Generate(string prefix, int sequentialIndex)`. `FileNamingService` pads to 3 digits (`{prefix}_{N:D3}.avif`).
+- `IZipService`: `void CreateFromDirectory(string sourceDir, string destinationPath)`. `ZipService` uses `System.IO.Compression.ZipFile.CreateFromDirectory` (managed; no native libs).
+- `ConversionOrchestrator` constructor order: `(IPdfiumService, IAvifEncoderService, IFileNamingService, IZipService)`; `ExecuteAsync(ConversionSettings, IProgress<ConversionProgress>, CancellationToken)` returns `Task<ConversionResult>`.
+- DTOs: `ConversionSettings` (PdfFilePath, PagesToConvert `List<int>`, Quality, Resolution, Prefix, OutputPath), `ConversionResult` (Success, Message), `ConversionProgress` (CurrentPage, TotalPages), `RenderedPage` (Pixels `byte[]`, Width, Height).
+- Enums: `AvifQuality` (Medium, High), `Resolution` (Standard = 200, High = 300).
+- `PageRangeParser.Parse(string input, int totalPages)` returns `List<int>` (HashSet + OrderBy). I traced all 9 edge cases against the real code: "0" → ArgumentOutOfRangeException; "-" and "-5" → FormatException (empty first part fails int.TryParse); ",," → empty list (Split with RemoveEmptyEntries); "+3" → [3] (int.TryParse accepts "+"); "1 - 3" → [1,2,3] (TrimEntries); "99999999999" → FormatException (int overflow); "1-2147483647" → ArgumentOutOfRangeException (page 11 > 10 during the range loop); "3,3,3" → [3] (HashSet dedupe).
+- Test project `tests/PdfToAvif.Tests/PdfToAvif.Tests.csproj`: net8.0-windows, xUnit 2.6.2, UseWPF true, and it does NOT set `ImplicitUsings` or `Nullable`. So I added explicit `using` directives everywhere, and the test assembly compiles with nullable reference types DISABLED (this is why the fakes return `null` from methods declared without `?` without producing warnings).
+- I confirmed the temp folder the orchestrator creates is `Path.Combine(Path.GetTempPath(), "PdfToAvif_" + Guid...)`, which matches test case 12's `"PdfToAvif_*"` search pattern, and that my output folders use `"PdfToAvifTests_out_"` (does NOT match that pattern).
 
-   Time Elapsed 00:00:02.42
-   ```
-   (exit code 1)
-
-2. `dotnet build PdfToAvif.sln -v diagnostic *> build_baseline.log` (to find the real error; log deleted afterwards). The failing target was:
-   ```
-   Done Building Project "...\tests\PdfToAvif.Tests\PdfToAvif.Tests.csproj" (_IsProjectRestoreSupported target(s)) -- FAILED.
-   ```
-   During project evaluation the SDK resolver logged:
-   ```
-   Errors: MSB4276: The default SDK resolver failed to resolve SDK "Microsoft.NET.SDK.WorkloadAutoImportPropsLocator" because directory "C:\Program Files\dotnet\sdk\8.0.422\Sdks\Microsoft.NET.SDK.WorkloadAutoImportPropsLocator\Sdk" did not exist.
-   Errors: MSB4276: The default SDK resolver failed to resolve SDK "Microsoft.NET.SDK.WorkloadManifestTargetsLocator" because directory "C:\Program Files\dotnet\sdk\8.0.422\Sdks\Microsoft.NET.SDK.WorkloadManifestTargetsLocator\Sdk" did not exist.
-   ```
-
-3. `dotnet --info` (to investigate). It printed the normal SDK/runtime list, then threw this exception, which reveals the root cause:
-   ```
-   dotnet : System.TypeInitializationException: The type initializer for
-   'Microsoft.DotNet.Installer.Windows.InstallerBase' threw an exception.
-    ---> System.ComponentModel.Win32Exception (5): Access is denied.
-      at System.Diagnostics.ProcessManager.OpenProcess(Int32 processId, Int32 access, Boolean throwIfExited)
-      at System.Diagnostics.Process.GetProcessHandle(Int32 access, Boolean throwIfExited)
-      at System.Diagnostics.Process.GetOrOpenProcessHandle()
-      at Microsoft.DotNet.Cli.Utils.ProcessExtensions.GetParentProcessId(Process process)
-      at Microsoft.DotNet.Cli.Utils.ProcessExtensions.GetParentProcess(Process process)
-      at Microsoft.DotNet.Installer.Windows.InstallerBase..cctor()
-      --- End of inner exception stack trace ---
-      at Microsoft.DotNet.Installer.Windows.InstallerBase..ctor(...)
-      ... (workload MSI installer / WorkloadInfoHelper / PrintInfo stack) ...
-      at Microsoft.DotNet.Cli.Program.Main(String[] args)
-   [sandbox: file access denied under workspace-write mode]
-   [sandbox: escalation available — retry this exact command once with sandbox_permissions ...]
-   [exit code: 1]
-   ```
-
-4. `dotnet test PdfToAvif.sln` — hung with no output; killed (see above).
-
-## Result after changes
-Not applicable. No code or test changes were made, so there was no re-run. The baseline build already failed.
+## What I could NOT verify
+- Everything that needs a build or test run: the solution compiling, the 11 existing tests passing, and the 22 new tests compiling and passing. Per AGENT_RULES I did not run `dotnet` at all.
+- The exact ordering of ZIP entries returned by `ZipFile.CreateFromDirectory` (filesystem enumeration order is not contractually sorted). To make case 1/3/4 assertions ordering-insensitive I sort the entry names with `StringComparer.Ordinal` before comparing.
+- The precise cancellation timing of `File.WriteAllBytesAsync(path, bytes, token)` when the token is already cancelled. See "Problems and surprises".
 
 ## Problems and surprises
-- The baseline `dotnet build` FAILS, but NOT with the error the task anticipated ("referencing a self-contained executable / runtime identifier"). The actual failure is earlier, in the restore/support phase (`_IsProjectRestoreSupported` target).
-- Root cause appears to be the DSH sandbox, not the project. The .NET SDK's workload/MSI installer code calls `OpenProcess` to read its parent process, and the sandbox denies it with `Win32Exception (5): Access is denied`. That surfaces as MSB4276 (workload SDK locators unresolved) during build, and as an unhandled `TypeInitializationException` from `dotnet --info`.
-- I am not 100% certain of the exact chain from "Access is denied on OpenProcess" to "Build FAILED, 0 Error(s)"; the "0 Error(s) but FAILED" summary is itself unusual and I could not fully explain it. But the `dotnet --info` exception is concrete and points at the sandbox.
-- `dotnet test` did not complete at all (hung, no output) rather than producing a clear error.
+- No expectation in the task disagreed with the real code; every case behaved as the task described when I traced `ConversionOrchestrator.ExecuteAsync` and `PageRangeParser.Parse`.
+- Case 10 (cancellation during the first page) is intentionally robust to the exact `File.WriteAllBytesAsync` cancellation semantics: the fake encoder cancels the `CancellationTokenSource` inside `Encode` for page 1, after which `File.WriteAllBytesAsync` either throws `OperationCanceledException` (caught by the orchestrator) or, if the write somehow completes, the loop breaks on the next page and the post-loop `token.IsCancellationRequested` check fires. Both paths return `"Operación cancelada. Resultados parciales eliminados."` (contains "cancelada") with an empty output folder, which is all the test asserts.
+- The orchestrator does NOT create the output folder itself; the tests create it before calling the orchestrator (as the task instructed). If the output folder did not exist, the orchestrator would return a generic `"Error: ..."` failure, not throw.
+- The fakes and the test class live in the same test assembly; the fakes are `internal` and the test class is `public`, which is fine because they are in the same project.
 
 ## Outside the scope
-- The sandbox offered an "escalation available — retry this exact command once with sandbox_permissions" path. I did NOT attempt it, because the task says to STOP when the baseline build/test fails and copy the error into report.md rather than fix it. If you want, I can retry `dotnet build` under a wider sandbox mode next.
-- The `src/PdfToAvif/PdfToAvif.csproj` still has `PublishSingleFile`, `SelfContained`, `RuntimeIdentifier=win-x64`, which is exactly what the task's anticipated "self-contained / RID" error would come from. I did not touch it; the build never got far enough to hit that error.
+- `ConversionOrchestrator.ExecuteAsync` has a broad `catch (Exception ex)` that converts any non-cancellation exception (including a missing output directory) into `ConversionResult { Success = false, Message = "Error: ..." }`. This is pre-existing behavior I did not change.
+- The test project does not enable nullable reference types or implicit usings; I matched that rather than "fixing" it.
+
+## Commands I ran
+None. I only read files and wrote/edited the files listed above. No git commands, no `dotnet`.
 
 ## Suggested commit message
-Not applicable — no source/test changes were made (the baseline build failed and I stopped as instructed).
+test: add orchestrator and parser safety-net tests
